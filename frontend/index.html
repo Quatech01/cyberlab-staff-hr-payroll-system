@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'">
+  <title>Staff HR &amp; Payroll Management System</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --primary: #1d4ed8; --primary-dark: #1e3a8a; --secondary: #0f172a;
+      --bg: #f1f5f9; --surface: #ffffff; --border: #e2e8f0;
+      --text: #0f172a; --muted: #64748b; --danger: #dc2626;
+      --success: #16a34a; --warning: #d97706;
+    }
+    body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+    .btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: 500; transition: opacity .15s; }
+    .btn:hover { opacity: .85; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-secondary { background: var(--border); color: var(--text); }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-sm { padding: 5px 10px; font-size: 12px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 20px; }
+    .form-group { margin-bottom: 16px; }
+    .form-group label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 5px; color: var(--muted); }
+    .form-group input, .form-group select, .form-group textarea { width: 100%; padding: 9px 12px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px; background: var(--surface); color: var(--text); }
+    .form-group input:focus, .form-group select:focus { outline: none; border-color: var(--primary); }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+    .badge-blue { background: #dbeafe; color: #1d4ed8; }
+    .badge-green { background: #dcfce7; color: #16a34a; }
+    .badge-red { background: #fee2e2; color: #dc2626; }
+    .badge-yellow { background: #fef9c3; color: #854d0e; }
+    .badge-gray { background: #f1f5f9; color: #64748b; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 10px 12px; text-align: left; font-size: 13px; border-bottom: 1px solid var(--border); }
+    th { font-weight: 600; color: var(--muted); background: var(--bg); }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: var(--bg); }
+    .alert { padding: 10px 14px; border-radius: 6px; font-size: 13px; margin-bottom: 12px; }
+    .alert-error { background: #fee2e2; color: #991b1b; }
+    .alert-success { background: #dcfce7; color: #166534; }
+    .header { background: var(--secondary); color: #fff; padding: 0 24px; height: 56px; display: flex; align-items: center; justify-content: space-between; }
+    .header h1 { font-size: 16px; font-weight: 600; }
+    .header-right { display: flex; align-items: center; gap: 16px; font-size: 13px; }
+    .main { max-width: 1200px; margin: 0 auto; padding: 24px 16px; }
+    .page-title { font-size: 20px; font-weight: 700; margin-bottom: 20px; }
+    .tab-bar { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 20px; }
+    .tab-bar button { background: none; border: none; padding: 10px 16px; font-size: 13px; font-weight: 500; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+    .tab-bar button.active { color: var(--primary); border-bottom-color: var(--primary); }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+    @media (max-width: 768px) { .grid-4 { grid-template-columns: repeat(2, 1fr); } .grid-2 { grid-template-columns: 1fr; } }
+    .stat-card { text-align: center; }
+    .stat-card .value { font-size: 28px; font-weight: 700; color: var(--primary); }
+    .stat-card .label { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .flex-between { display: flex; justify-content: space-between; align-items: center; }
+    .text-sm { font-size: 13px; }
+    .text-muted { color: var(--muted); }
+    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 100; display: flex; align-items: center; justify-content: center; padding: 16px; }
+    .modal { background: var(--surface); border-radius: 10px; padding: 24px; width: 100%; max-width: 500px; max-height: 90vh; overflow-y: auto; }
+    .modal h2 { font-size: 16px; font-weight: 600; margin-bottom: 16px; }
+    .login-wrap { max-width: 400px; margin: 80px auto; padding: 0 16px; }
+    #app { min-height: 100vh; }
+  </style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+'use strict';
+
+let accessToken = null;
+let currentUser = null;
+let csrfToken = null;
+let currentPage = '';
+
+async function api(path, opts = {}) {
+  const headers = {
+    'Content-Type': 'application/json',
+    ...(accessToken ? { 'Authorization': `Bearer ${accessToken}` } : {}),
+    ...(csrfToken && opts.method && opts.method !== 'GET' ? { 'X-CSRF-Token': csrfToken } : {}),
+    ...opts.headers,
+  };
+  const res = await fetch('/api' + path, { ...opts, headers });
+  if (res.status === 401 && currentUser) { logout(); return null; }
+  return res;
+}
+
+function navigate(page) { currentPage = page; render(); }
+
+function render() {
+  const app = document.getElementById('app');
+  if (!currentUser) { app.innerHTML = loginPage(); attachLoginHandlers(); return; }
+  const pages = { dashboard: dashboardPage, staff: staffPage, leave: leavePage, payroll: payrollPage };
+  const page = (pages[currentPage] || pages.dashboard)();
+  app.innerHTML = layout(page);
+  loadPageData();
+}
+
+function layout(content) {
+  const role = currentUser.role;
+  return `
+    <div class="header">
+      <h1>Staff HR &amp; Payroll System</h1>
+      <div class="header-right">
+        <span>${currentUser.username} &bull; <span class="badge badge-blue">${role}</span></span>
+        <button class="btn btn-secondary btn-sm" onclick="logout()">Sign out</button>
+      </div>
+    </div>
+    <div class="main">
+      <div class="tab-bar">
+        <button class="${!currentPage||currentPage==='dashboard'?'active':''}" onclick="navigate('dashboard')">Dashboard</button>
+        <button class="${currentPage==='staff'?'active':''}" onclick="navigate('staff')">Staff</button>
+        <button class="${currentPage==='leave'?'active':''}" onclick="navigate('leave')">Leave</button>
+        ${(role==='hr'||role==='headteacher')?`<button class="${currentPage==='payroll'?'active':''}" onclick="navigate('payroll')">Payroll</button>`:''}
+      </div>
+      ${content}
+    </div>`;
+}
+
+function loginPage() {
+  return `<div class="login-wrap"><div class="card">
+    <h2 style="font-size:20px;font-weight:700;margin-bottom:4px">Staff HR Portal</h2>
+    <p class="text-muted text-sm" style="margin-bottom:20px">Sign in to your account</p>
+    <div id="login-error"></div>
+    <div class="form-group"><label>Username or Email</label><input id="l-user" type="text"></div>
+    <div class="form-group"><label>Password</label><input id="l-pass" type="password"></div>
+    <button class="btn btn-primary" style="width:100%" id="login-btn">Sign In</button>
+    <p class="text-sm text-muted" style="margin-top:16px;text-align:center">
+      Demo: <strong>hr_admin</strong> / <strong>headteacher</strong> / <strong>james_teacher</strong> — all use <strong>Password123!</strong>
+    </p>
+  </div></div>`;
+}
+
+function attachLoginHandlers() {
+  document.getElementById('login-btn').addEventListener('click', doLogin);
+  document.getElementById('l-pass').addEventListener('keydown', e => { if (e.key==='Enter') doLogin(); });
+}
+
+async function doLogin() {
+  const username = document.getElementById('l-user').value.trim();
+  const password = document.getElementById('l-pass').value;
+  const errEl = document.getElementById('login-error');
+  errEl.innerHTML = '';
+  if (!username || !password) { errEl.innerHTML = '<div class="alert alert-error">Username and password required</div>'; return; }
+  const res = await fetch('/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': 'init' },
+    body: JSON.stringify({ username, password }),
+  });
+  if (!res.ok) { const b = await res.json().catch(()=>({})); errEl.innerHTML = `<div class="alert alert-error">${b.error||'Login failed'}</div>`; return; }
+  const data = await res.json();
+  accessToken = data.access_token;
+  csrfToken = data.csrf_token;
+  const meRes = await fetch('/api/auth/me', { headers: { 'Authorization': `Bearer ${accessToken}` } });
+  currentUser = await meRes.json();
+  navigate('dashboard');
+}
+
+function logout() { accessToken = null; currentUser = null; csrfToken = null; render(); }
+
+function dashboardPage() {
+  return `<div class="page-title">Dashboard</div>
+    <div class="grid-4">
+      <div class="card stat-card"><div class="value" id="stat-staff">—</div><div class="label">Total Staff</div></div>
+      <div class="card stat-card"><div class="value" id="stat-leave">—</div><div class="label">Pending Leave</div></div>
+      <div class="card stat-card"><div class="value" id="stat-dbs">—</div><div class="label">DBS Expiring (90d)</div></div>
+      <div class="card stat-card"><div class="value" style="font-size:16px">${currentUser.role}</div><div class="label">Your Role</div></div>
+    </div>
+    <div class="grid-2">
+      <div class="card"><strong>Recent Leave Requests</strong><div id="recent-leave" style="margin-top:12px">Loading…</div></div>
+      <div class="card"><strong>DBS Expiry Alerts</strong><div id="dbs-alerts" style="margin-top:12px">Loading…</div></div>
+    </div>
+    <div id="modal-container"></div>`;
+}
+
+async function loadDashboard() {
+  const role = currentUser.role;
+  if (role==='hr'||role==='headteacher') {
+    const [sRes, lRes, dRes] = await Promise.all([api('/staff'), api('/leave'), api('/staff/dbs/expiring')]);
+    if (sRes) { const d=await sRes.json(); const e=document.getElementById('stat-staff'); if(e) e.textContent=d.length; }
+    if (lRes) { const d=await lRes.json(); const e=document.getElementById('stat-leave'); if(e) e.textContent=d.filter(r=>r.status==='pending').length; }
+    if (dRes) {
+      const d=await dRes.json();
+      const e=document.getElementById('stat-dbs'); if(e) e.textContent=d.length;
+      const de=document.getElementById('dbs-alerts');
+      if(de) de.innerHTML=d.length===0?'<p class="text-muted text-sm">No DBS expiring soon</p>':
+        `<table><thead><tr><th>Name</th><th>Expiry</th></tr></thead><tbody>${d.slice(0,5).map(s=>`<tr><td>${s.first_name} ${s.last_name}</td><td><span class="badge badge-yellow">${s.dbs_expiry}</span></td></tr>`).join('')}</tbody></table>`;
+    }
+    if (lRes) {
+      const all=await (await api('/leave')).json().catch(()=>[]);
+      const re=document.getElementById('recent-leave');
+      if(re) {
+        const pending=all.filter(r=>r.status==='pending').slice(0,5);
+        re.innerHTML=pending.length===0?'<p class="text-muted text-sm">No pending requests</p>':
+          `<table><thead><tr><th>Staff</th><th>Type</th><th>Days</th><th>Status</th></tr></thead><tbody>${pending.map(r=>`<tr><td>${r.first_name||''} ${r.last_name||''}</td><td>${r.leave_type}</td><td>${r.days_requested}</td><td>${statusBadge(r.status)}</td></tr>`).join('')}</tbody></table>`;
+      }
+    }
+  } else {
+    const lRes=await api('/leave');
+    if(lRes){const d=await lRes.json(); const e=document.getElementById('stat-leave'); if(e) e.textContent=d.filter(r=>r.status==='pending').length;
+      const re=document.getElementById('recent-leave');
+      if(re) re.innerHTML=d.length===0?'<p class="text-muted text-sm">No leave requests</p>':
+        `<table><thead><tr><th>Type</th><th>Start</th><th>End</th><th>Status</th></tr></thead><tbody>${d.slice(0,5).map(r=>`<tr><td>${r.leave_type}</td><td>${r.start_date}</td><td>${r.end_date}</td><td>${statusBadge(r.status)}</td></tr>`).join('')}</tbody></table>`;
+    }
+    const dbsEl=document.getElementById('dbs-alerts'); if(dbsEl) dbsEl.innerHTML='<p class="text-muted text-sm">HR access required</p>';
+    const dbsStat=document.getElementById('stat-dbs'); if(dbsStat) dbsStat.textContent='—';
+  }
+}
+
+function staffPage() {
+  const isHR=currentUser.role==='hr'||currentUser.role==='headteacher';
+  return `<div class="flex-between" style="margin-bottom:16px">
+    <div class="page-title" style="margin-bottom:0">Staff Records</div>
+    ${isHR?'<button class="btn btn-primary btn-sm" onclick="showAddStaffModal()">+ Add Staff</button>':''}
+  </div>
+  <div class="card"><div id="staff-table">Loading…</div></div>
+  <div id="modal-container"></div>`;
+}
+
+async function loadStaff() {
+  const res=await api('/staff'); if(!res) return;
+  const data=await res.json();
+  const isHR=currentUser.role==='hr'||currentUser.role==='headteacher';
+  const el=document.getElementById('staff-table'); if(!el) return;
+  if(!data.length){el.innerHTML='<p class="text-muted text-sm">No staff records</p>';return;}
+  el.innerHTML=`<table><thead><tr><th>Emp No</th><th>Name</th><th>Job Title</th><th>Department</th><th>Contract</th><th>DBS Expiry</th>${isHR?'<th>Spine</th><th></th>':''}</tr></thead><tbody>
+    ${data.map(s=>`<tr><td>${s.employee_number}</td><td>${s.first_name} ${s.last_name}</td><td>${s.job_title}</td><td>${s.department}</td>
+      <td><span class="badge ${s.contract_type==='permanent'?'badge-green':'badge-yellow'}">${s.contract_type}</span></td>
+      <td>${s.dbs_expiry?(new Date(s.dbs_expiry)<new Date()?`<span class="badge badge-red">${s.dbs_expiry}</span>`:s.dbs_expiry):'—'}</td>
+      ${isHR?`<td>${s.pay_spine_point}</td><td><button class="btn btn-secondary btn-sm" onclick="showPayslip(${s.id})">Payslip</button></td>`:''}</tr>`).join('')}
+  </tbody></table>`;
+}
+
+function showAddStaffModal() {
+  document.getElementById('modal-container').innerHTML=`<div class="modal-overlay"><div class="modal">
+    <h2>Add Staff Member</h2><div id="add-staff-err"></div>
+    <div class="form-group"><label>Employee Number</label><input id="as-empno"></div>
+    <div class="grid-2"><div class="form-group"><label>First Name</label><input id="as-first"></div><div class="form-group"><label>Last Name</label><input id="as-last"></div></div>
+    <div class="form-group"><label>Email</label><input id="as-email" type="email"></div>
+    <div class="form-group"><label>Job Title</label><input id="as-job"></div>
+    <div class="form-group"><label>Department</label><input id="as-dept"></div>
+    <div class="grid-2">
+      <div class="form-group"><label>Contract</label><select id="as-contract"><option value="permanent">Permanent</option><option value="fixed-term">Fixed-Term</option><option value="supply">Supply</option></select></div>
+      <div class="form-group"><label>Pay Spine (1-14)</label><input id="as-spine" type="number" min="1" max="14" value="1"></div>
+    </div>
+    <div class="form-group"><label>Start Date</label><input id="as-start" type="date"></div>
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <button class="btn btn-primary" onclick="submitAddStaff()">Save</button>
+      <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+    </div>
+  </div></div>`;
+}
+
+async function submitAddStaff() {
+  const body={employee_number:document.getElementById('as-empno').value.trim(),first_name:document.getElementById('as-first').value.trim(),last_name:document.getElementById('as-last').value.trim(),email:document.getElementById('as-email').value.trim(),job_title:document.getElementById('as-job').value.trim(),department:document.getElementById('as-dept').value.trim(),contract_type:document.getElementById('as-contract').value,pay_spine_point:document.getElementById('as-spine').value,start_date:document.getElementById('as-start').value};
+  const res=await api('/staff',{method:'POST',body:JSON.stringify(body)}); if(!res) return;
+  if(!res.ok){const err=await res.json().catch(()=>({}));document.getElementById('add-staff-err').innerHTML=`<div class="alert alert-error">${err.error||'Error'}</div>`;return;}
+  closeModal(); loadStaff();
+}
+
+async function showPayslip(staffId) {
+  const res=await api(`/payroll/run/${staffId}`); if(!res||!res.ok) return;
+  const p=await res.json();
+  document.getElementById('modal-container').innerHTML=`<div class="modal-overlay"><div class="modal">
+    <h2>Payslip — ${p.name}</h2>
+    <p class="text-muted text-sm" style="margin-bottom:16px">Period: ${p.pay_period} &bull; Spine point: ${p.pay_spine_point}</p>
+    <table>
+      <tr><td>Annual Salary</td><td style="text-align:right"><strong>£${(p.annual_salary||0).toLocaleString('en-GB',{minimumFractionDigits:2})}</strong></td></tr>
+      <tr><td>Gross Monthly Pay</td><td style="text-align:right">£${p.gross_pay.toFixed(2)}</td></tr>
+      <tr><td style="color:#dc2626">Income Tax (PAYE)</td><td style="text-align:right;color:#dc2626">-£${p.income_tax.toFixed(2)}</td></tr>
+      <tr><td style="color:#dc2626">National Insurance</td><td style="text-align:right;color:#dc2626">-£${p.ni_deduction.toFixed(2)}</td></tr>
+      <tr><td style="color:#dc2626">TPS Pension (8.6%)</td><td style="text-align:right;color:#dc2626">-£${p.pension_contribution.toFixed(2)}</td></tr>
+      <tr style="border-top:2px solid #0f172a"><td><strong>Net Pay</strong></td><td style="text-align:right"><strong>£${p.net_pay.toFixed(2)}</strong></td></tr>
+    </table>
+    <button class="btn btn-secondary" style="margin-top:16px" onclick="closeModal()">Close</button>
+  </div></div>`;
+}
+
+function leavePage() {
+  return `<div class="flex-between" style="margin-bottom:16px">
+    <div class="page-title" style="margin-bottom:0">Leave Management</div>
+    <button class="btn btn-primary btn-sm" onclick="showLeaveModal()">+ Request Leave</button>
+  </div>
+  <div class="card"><div id="leave-table">Loading…</div></div>
+  <div id="modal-container"></div>`;
+}
+
+async function loadLeave() {
+  const res=await api('/leave'); if(!res) return;
+  const data=await res.json();
+  const isHR=currentUser.role==='hr'||currentUser.role==='headteacher';
+  const el=document.getElementById('leave-table'); if(!el) return;
+  if(!data.length){el.innerHTML='<p class="text-muted text-sm">No leave requests</p>';return;}
+  el.innerHTML=`<table><thead><tr>${isHR?'<th>Staff</th>':''}<th>Type</th><th>Start</th><th>End</th><th>Days</th><th>Status</th>${isHR?'<th>Actions</th>':''}</tr></thead><tbody>
+    ${data.map(r=>`<tr>${isHR?`<td>${r.first_name||''} ${r.last_name||''}</td>`:''}<td>${r.leave_type}</td><td>${r.start_date}</td><td>${r.end_date}</td><td>${r.days_requested}</td><td>${statusBadge(r.status)}</td>
+      ${isHR&&r.status==='pending'?`<td><button class="btn btn-primary btn-sm" onclick="approveLeave(${r.id},'approved')">Approve</button> <button class="btn btn-danger btn-sm" onclick="approveLeave(${r.id},'rejected')">Reject</button></td>`:(isHR?'<td>—</td>':'')}</tr>`).join('')}
+  </tbody></table>`;
+}
+
+async function approveLeave(id, status) {
+  const res=await api(`/leave/${id}/approve`,{method:'PUT',body:JSON.stringify({status})});
+  if(res&&res.ok) loadLeave();
+}
+
+function showLeaveModal() {
+  document.getElementById('modal-container').innerHTML=`<div class="modal-overlay"><div class="modal">
+    <h2>Request Leave</h2><div id="leave-err"></div>
+    <div class="form-group"><label>Leave Type</label><select id="ll-type"><option value="annual">Annual</option><option value="sick">Sick</option><option value="cpd">CPD</option><option value="unpaid">Unpaid</option></select></div>
+    <div class="grid-2"><div class="form-group"><label>Start Date</label><input id="ll-start" type="date"></div><div class="form-group"><label>End Date</label><input id="ll-end" type="date"></div></div>
+    <div class="form-group"><label>Reason (optional)</label><textarea id="ll-reason" rows="3"></textarea></div>
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <button class="btn btn-primary" onclick="submitLeave()">Submit</button>
+      <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+    </div>
+  </div></div>`;
+}
+
+async function submitLeave() {
+  const staffId=currentUser.staff_id;
+  if(!staffId){document.getElementById('leave-err').innerHTML='<div class="alert alert-error">No staff record linked to your account</div>';return;}
+  const body={staff_id:staffId,leave_type:document.getElementById('ll-type').value,start_date:document.getElementById('ll-start').value,end_date:document.getElementById('ll-end').value,reason:document.getElementById('ll-reason').value.trim()};
+  const res=await api('/leave',{method:'POST',body:JSON.stringify(body)}); if(!res) return;
+  if(!res.ok){const err=await res.json().catch(()=>({}));document.getElementById('leave-err').innerHTML=`<div class="alert alert-error">${err.error||'Error'}</div>`;return;}
+  closeModal(); loadLeave();
+}
+
+function payrollPage() {
+  return `<div class="page-title">Payroll Calculator</div>
+    <div class="grid-2">
+      <div class="card">
+        <h3 style="margin-bottom:16px;font-weight:600">Monthly Pay Preview</h3>
+        <div class="form-group"><label>Annual Salary (£)</label><input id="calc-salary" type="number" placeholder="30000"></div>
+        <button class="btn btn-primary" onclick="calcPayroll()">Calculate</button>
+        <div id="calc-result" style="margin-top:16px"></div>
+      </div>
+      <div class="card">
+        <h3 style="margin-bottom:16px;font-weight:600">UK Tax Rates 2024/25</h3>
+        <table>
+          <tr><td>Personal Allowance</td><td>£12,570</td></tr>
+          <tr><td>Basic Rate (20%)</td><td>£12,571–£50,270</td></tr>
+          <tr><td>Higher Rate (40%)</td><td>£50,271–£125,140</td></tr>
+          <tr><td>Additional Rate (45%)</td><td>Over £125,140</td></tr>
+          <tr><td>NI Rate (8%)</td><td>£12,570–£50,270</td></tr>
+          <tr><td>NI Rate (2%)</td><td>Over £50,270</td></tr>
+          <tr><td>TPS Pension</td><td>8.6% employee</td></tr>
+        </table>
+      </div>
+    </div>
+    <div id="modal-container"></div>`;
+}
+
+async function calcPayroll() {
+  const salary=document.getElementById('calc-salary').value;
+  const res=await api(`/payroll/calculate?salary=${salary}`); if(!res) return;
+  const result=document.getElementById('calc-result');
+  if(!res.ok){const err=await res.json().catch(()=>({}));result.innerHTML=`<div class="alert alert-error">${err.error||'Error'}</div>`;return;}
+  const p=await res.json();
+  result.innerHTML=`<table>
+    <tr><td>Gross Monthly</td><td style="text-align:right"><strong>£${p.gross_pay.toFixed(2)}</strong></td></tr>
+    <tr><td style="color:#dc2626">Income Tax</td><td style="text-align:right;color:#dc2626">-£${p.income_tax.toFixed(2)}</td></tr>
+    <tr><td style="color:#dc2626">National Insurance</td><td style="text-align:right;color:#dc2626">-£${p.ni_deduction.toFixed(2)}</td></tr>
+    <tr><td style="color:#dc2626">TPS Pension</td><td style="text-align:right;color:#dc2626">-£${p.pension_contribution.toFixed(2)}</td></tr>
+    <tr style="border-top:2px solid #0f172a"><td><strong>Net Pay</strong></td><td style="text-align:right"><strong>£${p.net_pay.toFixed(2)}</strong></td></tr>
+  </table>`;
+}
+
+function statusBadge(s) {
+  const m={pending:'badge-yellow',approved:'badge-green',rejected:'badge-red'};
+  return `<span class="badge ${m[s]||'badge-gray'}">${s}</span>`;
+}
+
+function closeModal() { const m=document.getElementById('modal-container'); if(m) m.innerHTML=''; }
+
+function loadPageData() {
+  const loaders={dashboard:loadDashboard,staff:loadStaff,leave:loadLeave,payroll:()=>{}};
+  (loaders[currentPage]||loaders.dashboard)();
+}
+
+render();
+</script>
+</body>
+</html>
